@@ -10,16 +10,16 @@
 | Stage | Owner | Status |
 |-------|-------|--------|
 | Dataset prep (NEU-DET → YOLO) | Mustafa | ✅ Done |
-| B0 baseline evaluation | Mustafa | ⬜ Pending |
-| M1 training (YOLO11n) | Mustafa | ⬜ Pending |
-| M2 training (YOLO11s) | Mustafa | ⬜ Pending |
+| B0 baseline evaluation | Mustafa | ✅ Done |
+| M1 training (YOLO11n) | Mustafa | ✅ Done |
+| M2 training (YOLO11s) | Mustafa | ✅ Done |
+| M3 training (best + aug) | Mustafa | ✅ Done |
+| Degraded test sets (4×3 splits) | Syed | ✅ Done |
+| Robustness evaluation (all models) | Moiz | 🔄 Running |
+| Confusion matrices + PR curves | Moiz | ✅ Done |
 | Own image collection (~150 photos) | Syed + all | ⬜ Pending |
 | Own image annotation + cross-check | Syed | ⬜ Pending |
-| Degraded test sets (4×3 splits) | Syed | ⬜ Pending |
-| M3 training (best + aug) | Mustafa | ⬜ Pending |
-| Robustness evaluation (all models) | Moiz | ⬜ Pending |
-| Confusion matrices + PR curves | Moiz | ⬜ Pending |
-| Error tagging | Moiz | ⬜ Pending |
+| Error tagging (script ready) | Moiz | 🔄 Ready to run |
 | Gradio demo | Mustafa | ⬜ Pending |
 | Report draft | All | ⬜ Pending |
 | Final submission + presentation | All | ⬜ Pending |
@@ -95,14 +95,14 @@ Own images go in: `data/own_images/images/` and `data/own_images/labels/`
 
 ## Models
 
-| ID | Weights path | Val mAP50 | Test mAP50 | Notes |
-|----|-------------|-----------|------------|-------|
-| B0 | `yolo11n.pt` (COCO) | — | — | Baseline, no fine-tuning |
-| M1 | `models/M1/weights/best.pt` | | | YOLO11n |
-| M2 | `models/M2/weights/best.pt` | | | YOLO11s |
-| M3 | `models/M3/weights/best.pt` | | | Best of M1/M2 + degradation aug |
+| ID | Weights path | P | R | Test mAP50 | Test mAP50:95 | Notes |
+|----|-------------|---|---|------------|--------------|-------|
+| B0 | `yolo11n.pt` (COCO) | 0.026 | 0.002 | 0.001 | 0.000 | No fine-tuning — near-zero as expected |
+| M1 | `models/M1/weights/best.pt` | 0.779 | 0.775 | 0.826 | 0.537 | YOLO11n |
+| M2 | `models/M2/weights/best.pt` | 0.792 | 0.783 | 0.828 | 0.541 | YOLO11s |
+| M3 | `models/M3/weights/best.pt` | 0.853 | 0.775 | **0.853** | 0.536 | Best of M1/M2 + degradation aug |
 
-*(Fill in mAP50 values as training completes)*
+Fine-tuning gain: B0 → M1  mAP50 0.001 → 0.826 (+82,500%)
 
 ---
 
@@ -112,18 +112,23 @@ Own images go in: `data/own_images/images/` and `data/own_images/labels/`
 
 | Model | crazing | inclusion | patches | pitted_surface | rolled-in_scale | scratches | overall |
 |-------|---------|-----------|---------|----------------|-----------------|-----------|---------|
-| B0    | | | | | | | |
-| M1    | | | | | | | |
-| M2    | | | | | | | |
-| M3    | | | | | | | |
+| B0    | — | — | — | — | — | — | 0.001 |
+| M1    | 0.444 | 0.847 | 0.956 | 0.924 | 0.827 | 0.958 | 0.826 |
+| M2    | 0.423 | 0.859 | 0.968 | 0.946 | 0.811 | 0.961 | 0.828 |
+| M3    | 0.553 | 0.826 | 0.960 | 0.946 | 0.881 | 0.951 | 0.853 |
 
-### Robustness drop (mAP50 at L3 severity vs clean)
+*(M2/M3 degraded-split robustness rows: fill in after evaluate.py --model M2/M3 finishes)*
 
-| Model | brightness | blur | noise | jpeg |
-|-------|-----------|------|-------|------|
-| M1    | | | | |
-| M2    | | | | |
-| M3    | | | | |
+### Robustness drop — M1 (mAP50 at L3 severity vs clean 0.826)
+
+| Degradation | Clean | L1 | L2 | L3 | Drop at L3 |
+|-------------|-------|----|----|----|-----------|
+| brightness  | 0.826 | 0.715 | 0.494 | 0.131 | **84.1%** |
+| blur        | 0.826 | 0.664 | 0.334 | 0.283 | **65.8%** |
+| noise       | 0.826 | 0.621 | 0.296 | 0.094 | **88.6%** |
+| jpeg        | 0.826 | 0.762 | 0.560 | 0.204 | **75.3%** |
+
+*(M2/M3 robustness rows: fill in after evaluate.py --model all finishes)*
 
 ---
 
@@ -161,6 +166,7 @@ python demo/app.py
 | Date | Tool | Used for |
 |------|------|----------|
 | 2026-11-28 | Claude Code | Project scaffold, all scripts, Colab notebook, PROJECT.md |
+| 2026-11-29 | Claude Code | error_analysis.py, robustness plots, PROJECT.md updates |
 
 All generated code reviewed and tested by team.
 

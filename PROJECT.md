@@ -15,7 +15,7 @@
 | M2 training (YOLO11s) | Mustafa | ✅ Done |
 | M3 training (best + aug) | Mustafa | ✅ Done |
 | Degraded test sets (4×3 splits) | Syed | ✅ Done |
-| Robustness evaluation (all models) | Moiz | 🔄 Running |
+| Robustness evaluation (all models) | Moiz | ✅ Done |
 | Confusion matrices + PR curves | Moiz | ✅ Done |
 | Own image collection (~150 photos) | Syed + all | ⬜ Pending |
 | Own image annotation + cross-check | Syed | ⬜ Pending |
@@ -119,16 +119,24 @@ Fine-tuning gain: B0 → M1  mAP50 0.001 → 0.826 (+82,500%)
 
 *(M2/M3 degraded-split robustness rows: fill in after evaluate.py --model M2/M3 finishes)*
 
-### Robustness drop — M1 (mAP50 at L3 severity vs clean 0.826)
+### Robustness: mAP50 across degradation levels
 
-| Degradation | Clean | L1 | L2 | L3 | Drop at L3 |
-|-------------|-------|----|----|----|-----------|
-| brightness  | 0.826 | 0.715 | 0.494 | 0.131 | **84.1%** |
-| blur        | 0.826 | 0.664 | 0.334 | 0.283 | **65.8%** |
-| noise       | 0.826 | 0.621 | 0.296 | 0.094 | **88.6%** |
-| jpeg        | 0.826 | 0.762 | 0.560 | 0.204 | **75.3%** |
+| Model | Degradation | Clean | L1 | L2 | L3 | Drop at L3 |
+|-------|-------------|-------|----|----|----|-----------|
+| M1 | brightness | 0.826 | 0.715 | 0.494 | 0.131 | **84.1%** |
+| M1 | blur        | 0.826 | 0.664 | 0.334 | 0.283 | **65.8%** |
+| M1 | noise       | 0.826 | 0.621 | 0.296 | 0.094 | **88.6%** |
+| M1 | jpeg        | 0.826 | 0.762 | 0.560 | 0.204 | **75.3%** |
+| M2 | brightness | 0.828 | 0.680 | 0.452 | 0.121 | **85.4%** |
+| M2 | blur        | 0.828 | 0.629 | 0.309 | 0.233 | **71.9%** |
+| M2 | noise       | 0.828 | 0.580 | 0.291 | 0.118 | **85.8%** |
+| M2 | jpeg        | 0.828 | 0.756 | 0.504 | 0.076 | **90.8%** |
+| M3 | brightness | 0.853 | 0.751 | 0.528 | 0.159 | **81.3%** |
+| M3 | blur        | 0.853 | 0.630 | 0.347 | 0.274 | **67.8%** |
+| M3 | noise       | 0.853 | 0.681 | 0.311 | 0.052 | **93.9%** |
+| M3 | jpeg        | 0.853 | 0.794 | 0.680 | 0.397 | **53.5%** |
 
-*(M2/M3 robustness rows: fill in after evaluate.py --model all finishes)*
+M3 (degradation-augmented) shows strongest JPEG resilience (53.5% drop vs 75–91% for M1/M2). All models remain highly sensitive to noise at L3.
 
 ---
 

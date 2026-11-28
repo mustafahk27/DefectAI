@@ -1,0 +1,5 @@
+Model,Degradation,Clean,L3,Drop%
+M1,brightness,0.826,0.131,84.1
+M1,blur,0.826,0.283,65.8
+M1,noise,0.826,0.094,88.6
+M1,jpeg,0.826,0.204,75.3

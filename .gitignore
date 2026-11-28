@@ -29,8 +29,7 @@ build/
 # Jupyter
 .ipynb_checkpoints/
 
-# Results (generated — not source)
-results/
+# Results — track everything under results/
 
 # macOS
 .DS_Store

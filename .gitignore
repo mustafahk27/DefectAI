@@ -1,0 +1,40 @@
+# Secrets
+.env
+*.env
+kaggle.json
+
+# Dataset (large binary files — share via Drive or Kaggle)
+data/raw/
+data/processed/images/
+data/processed/labels/
+data/degraded/
+data/own_images/images/
+data/own_images/labels/
+
+# Keep dataset config
+!data/processed/dataset.yaml
+
+# Model weights (large — share via Drive or release)
+models/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Results (generated — not source)
+results/
+
+# macOS
+.DS_Store
+
+# Colab / temp
+*.output
+runs/

@@ -17,9 +17,9 @@
 | Degraded test sets (4×3 splits) | Syed | ✅ Done |
 | Robustness evaluation (all models) | Moiz | ✅ Done |
 | Confusion matrices + PR curves | Moiz | ✅ Done |
-| Own image collection (~150 photos) | Syed + all | ⬜ Pending |
-| Own image annotation + cross-check | Syed | ⬜ Pending |
-| Error tagging (script ready) | Moiz | 🔄 Ready to run |
+| Own image collection (~150 photos) | Syed + all | ❌ Skipped (time) |
+| Own image annotation + cross-check | Syed | ❌ Skipped (time) |
+| Error tagging | Moiz | ✅ Done |
 | Gradio demo | Mustafa | ⬜ Pending |
 | Report draft | All | ⬜ Pending |
 | Final submission + presentation | All | ⬜ Pending |

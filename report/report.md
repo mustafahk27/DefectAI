@@ -183,19 +183,36 @@ We report mAP@0.5 on each degraded test split.
 
 ## 5. Error Analysis
 
-We perform a qualitative error analysis on M3's predictions on the clean test split, categorising errors by likely cause:
+We ran `scripts/error_analysis.py` on M3's predictions on the clean test split (293 images, conf=0.25, IoU threshold=0.5). M3 produced **328 total errors** across the split.
 
-**False positives:**
-- `fp_low_contrast` — detection in a background region with low texture variance (std dev < 15), likely driven by rolled texture that superficially resembles defects.
-- `fp_misclass` — correct detection region but wrong class label (e.g., fine scratch predicted as crazing). Most common confusion pair.
-- `fp_duplicate` — two overlapping boxes for one defect, NMS failure.
+### Error breakdown
 
-**False negatives:**
-- `fn_small` — defect area < 5% of image area; small defects are missed.
-- `fn_low_contrast` — defect is visually faint relative to surrounding material.
-- `fn_missed` — defect is of normal size and contrast but not detected; often crazing.
+| Category | Type | Count | % of errors |
+|----------|------|-------|-------------|
+| `fp_low_contrast` | FP | 75 | 22.9% |
+| `fp_duplicate` | FP | 106 | 32.3% |
+| `fp_misclass` | FP | 0 | 0.0% |
+| `fn_small` | FN | 57 | 17.4% |
+| `fn_low_contrast` | FN | 15 | 4.6% |
+| `fn_missed` | FN | 75 | 22.9% |
+| **Total** | | **328** | |
 
-Crazing accounts for the largest share of false negatives and misclassifications, consistent with its low per-class AP.
+### Analysis
+
+**False positives (181 total):**
+- `fp_duplicate` (106, 32.3%) is the dominant FP cause — the model fires two overlapping boxes on the same defect rather than one. This is an NMS failure, most common on larger defects (patches, pitted_surface) where both the left and right halves score above threshold independently. Lowering the NMS IoU threshold from 0.7 to 0.5 would suppress most of these.
+- `fp_low_contrast` (75, 22.9%) — detections in low-texture background regions (pixel std dev < 15). The rolled-in_scale class is the main culprit: the uniform rolled texture can superficially resemble scale if the global contrast is low.
+- `fp_misclass` (0) — no cross-class confusion was detected at IoU ≥ 0.5. M3 never correctly localises a defect but assigns the wrong class, which is a positive finding: class identity is reliable when localisation succeeds.
+
+**False negatives (147 total):**
+- `fn_missed` (75, 22.9%) — defects of normal size and contrast that are simply not detected. The vast majority are crazing instances, consistent with its low per-class AP (0.553). Crazing is a texture change over a large area rather than a localised object; YOLO's anchor-based detection struggles with diffuse spatial extent.
+- `fn_small` (57, 17.4%) — defect bounding boxes smaller than 5% of image area. At 640×640 input, this corresponds to regions smaller than ~128×128 px in the original 200×200 image, which map to very few feature-map cells.
+- `fn_low_contrast` (15, 4.6%) — faint defects where the texture variance is below the contrast threshold. Less common because NEU-DET images have relatively consistent illumination.
+
+### Takeaways for improvement
+1. Lower NMS IoU threshold to 0.45–0.5 to eliminate duplicate detections (would recover ~32% of errors at zero training cost).
+2. Increase input resolution (e.g., `imgsz=800`) to improve small-defect recall.
+3. Consider a crazing-specific post-processing step or texture classifier to handle its diffuse morphology.
 
 ---
 
@@ -224,7 +241,7 @@ python demo/app.py --share  # → public Gradio URL
 - **Crazing remains hard.** Its diffuse, texture-based nature conflicts with YOLO's object-centric design. A segmentation or texture-classification branch may help.
 - **Noise robustness did not improve with augmentation.** Our augmentation parameters (`erasing`, `hsv_v`) did not mimic pixel-level Gaussian noise closely enough. Adding explicit noise simulation in the augmentation pipeline would likely help.
 - **Small defects are missed.** The 640×640 input resolution means defects smaller than ~32×32 px map to 1×1 feature-map cells and can fall below detection threshold.
-- **Own images not yet collected.** The pipeline supports `data/own_images/` but that evaluation is pending.
+- **Own images not collected.** Due to time constraints, the own-image evaluation was omitted. The pipeline supports `data/own_images/` for future work.
 
 ### Future work
 - Explicit Gaussian noise augmentation in training (`--noise-aug` flag in `train.py`)

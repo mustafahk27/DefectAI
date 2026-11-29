@@ -1,208 +1,212 @@
 """
-error_analysis.py  (Moiz's script)
-Runs inference on the test split, collects false positives and false negatives,
-tags each by likely cause, and saves a summary CSV + example images.
+error_analysis.py
+Matches a model's test-split predictions to the ground truth and tags every
+false positive and false negative with a cause.
 
-Error cause tags:
-  FP:
-    fp_low_contrast   – detection box in low-contrast background texture
-    fp_misclass       – defect detected but wrong class (e.g. scratch → crazing)
-    fp_duplicate      – two overlapping boxes for one defect
-  FN:
-    fn_small          – defect area < 5% of image area
-    fn_low_contrast   – defect visually faint
-    fn_missed         – no detection at all in image with ground-truth box
+Predictions are matched one-to-one, highest confidence first, to a ground-truth
+box of the same class with IoU >= 0.5. Everything left over is an error.
+
+  False positives
+    fp_duplicate     same class, IoU >= 0.5 with a box that is already matched
+    fp_wrong_class   IoU >= 0.5 with a box of another class
+    fp_poor_box      0.1 <= IoU < 0.5 with some box (right area, wrong extent)
+    fp_background    IoU < 0.1 with every box
+
+  False negatives (first rule that applies)
+    fn_wrong_class   a prediction of another class overlaps it (IoU >= 0.5)
+    fn_poor_box      an unmatched prediction overlaps it (IoU >= 0.1)
+    fn_small         box covers less than 5% of the image
+    fn_low_contrast  grey-level standard deviation inside the box below 15
+    fn_missed        none of the above
 
 Usage:
     python scripts/error_analysis.py --model M3
-    python scripts/error_analysis.py --model M1 --conf 0.25
 """
 
 import argparse
 import csv
-import os
+from collections import Counter
 from pathlib import Path
 
 import cv2
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 from ultralytics import YOLO
 
 CLASS_NAMES = ["crazing", "inclusion", "patches", "pitted_surface", "rolled-in_scale", "scratches"]
 
-WEIGHTS_MAP = {
-    "B0": "yolo11n.pt",
-    "M1": "models/M1/weights/best.pt",
-    "M2": "models/M2/weights/best.pt",
-    "M3": "models/M3/weights/best.pt",
-}
+WEIGHTS_MAP = {m: f"models/{m}/weights/best.pt" for m in ("M1", "M2", "M3")}
 
-IOU_THRESHOLD  = 0.5
-SMALL_AREA_THR = 0.05   # fraction of image area
+MATCH_IOU      = 0.5
+NEAR_IOU       = 0.1
+SMALL_AREA_THR = 0.05
+CONTRAST_THR   = 15
 
 
-def box_iou(b1, b2):
-    """b1, b2: (x1,y1,x2,y2)"""
-    xi1 = max(b1[0], b2[0]); yi1 = max(b1[1], b2[1])
-    xi2 = min(b1[2], b2[2]); yi2 = min(b1[3], b2[3])
-    inter = max(0, xi2 - xi1) * max(0, yi2 - yi1)
-    u = (b1[2]-b1[0])*(b1[3]-b1[1]) + (b2[2]-b2[0])*(b2[3]-b2[1]) - inter
-    return inter / u if u > 0 else 0.0
+def box_iou(a, b):
+    """a, b: (x1, y1, x2, y2)"""
+    inter = (max(0, min(a[2], b[2]) - max(a[0], b[0])) *
+             max(0, min(a[3], b[3]) - max(a[1], b[1])))
+    union = (a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - inter
+    return inter / union if union > 0 else 0.0
 
 
-def contrast_score(img_gray, x1, y1, x2, y2):
-    """Std dev of pixel values in the box — low = low contrast."""
-    roi = img_gray[y1:y2, x1:x2]
-    return float(np.std(roi)) if roi.size > 0 else 0.0
-
-
-def read_labels(label_path: Path, img_w: int, img_h: int):
-    """Return list of (class_idx, x1, y1, x2, y2) in pixels."""
+def read_labels(path: Path, width: int, height: int):
+    """Return unique (class_idx, (x1, y1, x2, y2)) in pixels."""
     boxes = []
-    if not label_path.exists():
-        return boxes
-    for line in label_path.read_text().strip().splitlines():
-        parts = line.split()
-        cls = int(parts[0])
-        cx, cy, w, h = map(float, parts[1:5])
-        x1 = int((cx - w/2) * img_w); y1 = int((cy - h/2) * img_h)
-        x2 = int((cx + w/2) * img_w); y2 = int((cy + h/2) * img_h)
-        boxes.append((cls, x1, y1, x2, y2))
+    for line in dict.fromkeys(path.read_text().split("\n")):
+        if not line.strip():
+            continue
+        cls, cx, cy, w, h = line.split()[:5]
+        cx, cy, w, h = float(cx)*width, float(cy)*height, float(w)*width, float(h)*height
+        boxes.append((int(cls), (cx - w/2, cy - h/2, cx + w/2, cy + h/2)))
     return boxes
 
 
-def save_error_crop(img_bgr, box, out_path: Path, label: str):
-    x1, y1, x2, y2 = box
-    pad = 10
-    h, w = img_bgr.shape[:2]
-    crop = img_bgr[max(0,y1-pad):min(h,y2+pad), max(0,x1-pad):min(w,x2+pad)]
-    cv2.putText(crop, label, (4, 16), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0,0,255), 1)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(out_path), crop)
+def classify_errors(preds, truths, gray):
+    """preds: (cls, box, conf) sorted by confidence. truths: (cls, box)."""
+    matched_truth, matched_pred = set(), {}
+    for pi, (cls, box, _) in enumerate(preds):
+        options = [(box_iou(box, t_box), ti) for ti, (t_cls, t_box) in enumerate(truths)
+                   if t_cls == cls and ti not in matched_truth]
+        best_iou, best = max(options, default=(0.0, None))
+        if best_iou >= MATCH_IOU:
+            matched_truth.add(best)
+            matched_pred[pi] = best
+
+    errors = []
+    for pi, (cls, box, conf) in enumerate(preds):
+        if pi in matched_pred:
+            continue
+        overlaps = [(box_iou(box, t_box), t_cls) for t_cls, t_box in truths]
+        best_iou, best_cls = max(overlaps, default=(0.0, None))
+        if any(iou >= MATCH_IOU and t_cls == cls for iou, t_cls in overlaps):
+            tag = "fp_duplicate"
+        elif best_iou >= MATCH_IOU:
+            tag = "fp_wrong_class"
+        elif best_iou >= NEAR_IOU:
+            tag = "fp_poor_box"
+        else:
+            tag = "fp_background"
+        errors.append(dict(type="FP", tag=tag, pred_cls=CLASS_NAMES[cls],
+                           gt_cls=CLASS_NAMES[best_cls] if best_iou >= NEAR_IOU else "none",
+                           conf=round(conf, 3), iou=round(best_iou, 3), box=box))
+
+    for ti, (cls, box) in enumerate(truths):
+        if ti in matched_truth:
+            continue
+        wrong = [p for p in preds if p[0] != cls and box_iou(p[1], box) >= MATCH_IOU]
+        near = [p for pi, p in enumerate(preds) if pi not in matched_pred and box_iou(p[1], box) >= NEAR_IOU]
+        x1, y1, x2, y2 = (int(round(v)) for v in box)
+        roi = gray[max(0, y1):y2, max(0, x1):x2]
+        if wrong:
+            tag = "fn_wrong_class"
+        elif near:
+            tag = "fn_poor_box"
+        elif (box[2]-box[0]) * (box[3]-box[1]) / gray.size < SMALL_AREA_THR:
+            tag = "fn_small"
+        elif roi.size and np.std(roi) < CONTRAST_THR:
+            tag = "fn_low_contrast"
+        else:
+            tag = "fn_missed"
+        errors.append(dict(type="FN", tag=tag, pred_cls=CLASS_NAMES[wrong[0][0]] if wrong else "none",
+                           gt_cls=CLASS_NAMES[cls], conf=0, iou=0, box=box))
+    return errors, len(matched_pred)
 
 
-def analyse(model_id: str, conf_thr: float, max_examples: int = 10):
-    weights = WEIGHTS_MAP.get(model_id)
-    model   = YOLO(weights)
+def draw(gray, truths, preds, scale=3):
+    """Ground truth in green, predictions in red."""
+    img = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+    img = cv2.cvtColor(img, cv2.COLOR_GRAY2RGB)
+    for boxes, colour, thickness in ((truths, (40, 220, 80), 3), (preds, (255, 50, 50), 2)):
+        for item in boxes:
+            x1, y1, x2, y2 = (int(v * scale) for v in item[1])
+            cv2.rectangle(img, (x1, y1), (x2, y2), colour, thickness)
+    return img
 
-    img_dir = Path("data/processed/images/test")
-    lbl_dir = Path("data/processed/labels/test")
+
+def save_figure(examples, title, path: Path):
+    fig, axes = plt.subplots(2, 3, figsize=(9, 6.4))
+    for ax, name in zip(axes.flat, CLASS_NAMES):
+        ax.axis("off")
+        if name in examples:
+            image, caption = examples[name]
+            ax.imshow(image)
+            ax.set_title(f"{name}\n{caption}", fontsize=9)
+    fig.suptitle(f"{title} (green: ground truth, red: prediction)", fontsize=11)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def analyse(model_id: str, conf_thr: float):
+    model = YOLO(WEIGHTS_MAP[model_id])
+    img_dir, lbl_dir = Path("data/processed/images/test"), Path("data/processed/labels/test")
     out_dir = Path(f"results/error_analysis/{model_id}")
     out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob("*.jpg"):
+        old.unlink()
 
-    rows = []
-    fp_counts = {"fp_low_contrast": 0, "fp_misclass": 0, "fp_duplicate": 0}
-    fn_counts = {"fn_small": 0, "fn_low_contrast": 0, "fn_missed": 0}
-    example_saved = 0
-
-    img_paths = sorted(img_dir.glob("*.jpg")) + sorted(img_dir.glob("*.png"))
-
+    rows, correct, wrong = [], {}, {}
+    true_positives = ground_truths = 0
+    img_paths = sorted(img_dir.glob("*.jpg"))
     for img_path in img_paths:
-        img_bgr   = cv2.imread(str(img_path))
-        if img_bgr is None:
-            continue
-        img_gray  = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
-        h, w      = img_bgr.shape[:2]
-        img_area  = h * w
+        gray = cv2.imread(str(img_path), cv2.IMREAD_GRAYSCALE)
+        height, width = gray.shape
+        truths = read_labels(lbl_dir / f"{img_path.stem}.txt", width, height)
+        result = model.predict(str(img_path), conf=conf_thr, verbose=False)[0]
+        preds = sorted(
+            ((int(b.cls[0]), tuple(b.xyxy[0].tolist()), float(b.conf[0])) for b in result.boxes),
+            key=lambda p: -p[2],
+        )
+        errors, matched = classify_errors(preds, truths, gray)
+        true_positives += matched
+        ground_truths += len(truths)
+        for e in errors:
+            e.pop("box")
+            rows.append(dict(image=img_path.name, **e))
 
-        label_path = lbl_dir / (img_path.stem + ".txt")
-        gt_boxes   = read_labels(label_path, w, h)
+        # First fully correct and first failing image of each class, in file order.
+        name = CLASS_NAMES[truths[0][0]]
+        if not errors and name not in correct:
+            correct[name] = (draw(gray, truths, preds), img_path.name)
+        elif errors and name not in wrong:
+            tags = ", ".join(f"{t} x{n}" for t, n in Counter(e["tag"] for e in errors).most_common(2))
+            wrong[name] = (draw(gray, truths, preds), tags)
 
-        result  = model.predict(img_bgr, conf=conf_thr, verbose=False)[0]
-        pred_boxes = []
-        if result.boxes is not None:
-            for box in result.boxes:
-                x1,y1,x2,y2 = map(int, box.xyxy[0])
-                cls  = int(box.cls[0])
-                conf = float(box.conf[0])
-                pred_boxes.append((cls, x1, y1, x2, y2, conf))
+    with open(out_dir / "error_log.csv", "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["image", "type", "tag", "pred_cls", "gt_cls", "conf", "iou"])
+        writer.writeheader()
+        writer.writerows(rows)
 
-        # Match predictions to GT
-        gt_matched   = [False] * len(gt_boxes)
-        pred_matched = [False] * len(pred_boxes)
+    # Rows are counted against the class the error is about.
+    owner = lambda r: r["gt_cls"] if r["type"] == "FN" else r["pred_cls"]
+    table = Counter((r["tag"], owner(r)) for r in rows)
+    tags = sorted({r["tag"] for r in rows}, key=lambda t: (t[:2] != "fp", -sum(r["tag"] == t for r in rows)))
+    with open(out_dir / "error_summary.csv", "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["tag", "total", *CLASS_NAMES])
+        for tag in tags:
+            counts = [table[(tag, c)] for c in CLASS_NAMES]
+            writer.writerow([tag, sum(counts), *counts])
 
-        for pi, (pcls, px1, py1, px2, py2, pconf) in enumerate(pred_boxes):
-            best_iou, best_gi = 0.0, -1
-            for gi, (gcls, gx1, gy1, gx2, gy2) in enumerate(gt_boxes):
-                iou = box_iou((px1,py1,px2,py2), (gx1,gy1,gx2,gy2))
-                if iou > best_iou:
-                    best_iou, best_gi = iou, gi
+    save_figure(correct, f"{model_id}: correct detections", out_dir / "examples_correct.png")
+    save_figure(wrong, f"{model_id}: images with errors", out_dir / "examples_errors.png")
 
-            if best_iou >= IOU_THRESHOLD:
-                pred_matched[pi] = True
-                gt_matched[best_gi] = True
-                gcls = gt_boxes[best_gi][0]
-                if pcls != gcls:
-                    tag = "fp_misclass"
-                    fp_counts[tag] += 1
-                    if example_saved < max_examples:
-                        save_error_crop(img_bgr, (px1,py1,px2,py2),
-                            out_dir / f"{tag}_{img_path.stem}.jpg",
-                            f"pred:{CLASS_NAMES[pcls]} gt:{CLASS_NAMES[gcls]}")
-                        example_saved += 1
-                    rows.append({"image": img_path.name, "type": "FP", "tag": tag,
-                                 "pred_cls": CLASS_NAMES[pcls], "gt_cls": CLASS_NAMES[gcls],
-                                 "conf": round(pconf, 3), "iou": round(best_iou, 3)})
-            else:
-                # False positive with no matching GT
-                ctr = contrast_score(img_gray, px1, py1, px2, py2)
-                tag = "fp_low_contrast" if ctr < 15 else "fp_duplicate"
-                fp_counts[tag] += 1
-                if example_saved < max_examples:
-                    save_error_crop(img_bgr, (px1,py1,px2,py2),
-                        out_dir / f"{tag}_{img_path.stem}.jpg",
-                        f"FP {CLASS_NAMES[pcls]} conf={pconf:.2f}")
-                    example_saved += 1
-                rows.append({"image": img_path.name, "type": "FP", "tag": tag,
-                             "pred_cls": CLASS_NAMES[pcls], "gt_cls": "none",
-                             "conf": round(pconf, 3), "iou": round(best_iou, 3)})
-
-        # False negatives: unmatched GT boxes
-        for gi, matched in enumerate(gt_matched):
-            if matched:
-                continue
-            gcls, gx1, gy1, gx2, gy2 = gt_boxes[gi]
-            box_area = (gx2-gx1) * (gy2-gy1)
-            ctr = contrast_score(img_gray, gx1, gy1, gx2, gy2)
-            if box_area / img_area < SMALL_AREA_THR:
-                tag = "fn_small"
-            elif ctr < 15:
-                tag = "fn_low_contrast"
-            else:
-                tag = "fn_missed"
-            fn_counts[tag] += 1
-            if example_saved < max_examples:
-                save_error_crop(img_bgr, (gx1,gy1,gx2,gy2),
-                    out_dir / f"{tag}_{img_path.stem}.jpg",
-                    f"FN {CLASS_NAMES[gcls]}")
-                example_saved += 1
-            rows.append({"image": img_path.name, "type": "FN", "tag": tag,
-                         "pred_cls": "none", "gt_cls": CLASS_NAMES[gcls],
-                         "conf": 0, "iou": 0})
-
-    # Save CSV
-    csv_path = out_dir / "error_log.csv"
-    if rows:
-        with open(csv_path, "w", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=rows[0].keys())
-            writer.writeheader()
-            writer.writerows(rows)
-
-    print(f"\n[{model_id}] Error analysis complete")
-    print(f"  Total errors: {len(rows)}")
-    print(f"  FP breakdown: {fp_counts}")
-    print(f"  FN breakdown: {fn_counts}")
-    print(f"  CSV: {csv_path}")
-    print(f"  Example crops: {out_dir}/")
-    return rows
+    fp = sum(r["type"] == "FP" for r in rows)
+    print(f"[{model_id}] {len(img_paths)} images, {ground_truths} ground-truth boxes, conf={conf_thr}")
+    print(f"  TP={true_positives}  FP={fp}  FN={len(rows) - fp}")
+    print((out_dir / "error_summary.csv").read_text())
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", default="M3", choices=["B0","M1","M2","M3"])
+    parser.add_argument("--model", default="M3", choices=list(WEIGHTS_MAP))
     parser.add_argument("--conf",  default=0.25, type=float)
-    parser.add_argument("--max-examples", default=10, type=int)
     args = parser.parse_args()
-    analyse(args.model, args.conf, args.max_examples)
+    analyse(args.model, args.conf)
 
 
 if __name__ == "__main__":

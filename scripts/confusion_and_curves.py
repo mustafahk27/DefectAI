@@ -3,12 +3,17 @@ confusion_and_curves.py
 Generates confusion matrices and precision-recall curves for a trained model
 on the clean test split.
 
+Curves use every prediction. Confusion matrices count only predictions with
+confidence >= 0.25, the threshold used by the error analysis.
+
 Usage:
     python scripts/confusion_and_curves.py --model M1
     python scripts/confusion_and_curves.py --model all
 """
 
 import argparse
+import shutil
+import tempfile
 from pathlib import Path
 
 from ultralytics import YOLO
@@ -19,6 +24,9 @@ WEIGHTS_MAP = {
     "M2": "models/M2/weights/best.pt",
     "M3": "models/M3/weights/best.pt",
 }
+
+
+MATRIX_CONF = 0.25
 
 
 def run(model_id: str):
@@ -41,6 +49,12 @@ def run(model_id: str):
         save_dir = str(out_dir),
         verbose  = False,
     )
+
+    with tempfile.TemporaryDirectory() as tmp:
+        model.val(data="data/processed/dataset.yaml", split="test", imgsz=640, batch=16,
+                  conf=MATRIX_CONF, plots=True, save_dir=tmp, verbose=False)
+        for name in ("confusion_matrix.png", "confusion_matrix_normalized.png"):
+            shutil.copy(Path(tmp) / name, out_dir / name)
     print(f"  Plots saved in {out_dir}")
 
 

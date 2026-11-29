@@ -67,6 +67,7 @@ def process_split(src_dir: Path, dst_root: Path):
     img_paths = sorted(src_dir.glob("*.jpg")) + sorted(src_dir.glob("*.png")) + sorted(src_dir.glob("*.bmp"))
     print(f"[INFO] Found {len(img_paths)} test images in {src_dir}")
 
+    np.random.seed(42)
     for deg_name, levels in DEGRADATIONS.items():
         for level_idx, level in enumerate(levels):
             split_name = f"{deg_name}_L{level_idx+1}"
@@ -84,7 +85,8 @@ def process_split(src_dir: Path, dst_root: Path):
                 degraded = APPLY_FN[deg_name](img_bgr, level)
                 degraded_gray = cv2.cvtColor(degraded, cv2.COLOR_BGR2GRAY)
 
-                out_path = out_dir / img_path.name
+                # PNG so that no second round of compression is added to the degradation
+                out_path = out_dir / f"{img_path.stem}.png"
                 cv2.imwrite(str(out_path), degraded_gray)
 
             print(f"  {split_name}: {len(img_paths)} images written")

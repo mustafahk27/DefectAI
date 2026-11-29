@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "DefectAI",
+    "slug": "defectai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#0f172a"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "DefectAI needs camera access to capture steel surface images for defect detection."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0f172a"
+      },
+      "permissions": ["android.permission.CAMERA"]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "DefectAI needs camera access to capture steel surface images for defect detection."
+        }
+      ]
+    ]
+  }
+}

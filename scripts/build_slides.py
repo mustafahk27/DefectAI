@@ -200,10 +200,11 @@ s = new_slide("Training on corruptions recovers much of the loss",
               "M3 beats every other model on all 12 degraded sets. Control evidence: an earlier run with "
               "extra training but no corruption gained far less. It is not a strict control, and the test "
               "corruptions are the same four families used in training.")
-chart(s, 0.6, 1.5, 8.2, 5.4, ["Clean", "Average of 12", "Dark L3", "Blur L3", "Noise L3", "JPEG L3"],
-      {m: [clean[m].mAP50, degraded_mean[m]] +
-          [metrics[m].loc[f"{k}_L3"].mAP50 for k in ("brightness", "blur", "noise", "jpeg")]
-       for m in ("M2", "M3")}, labels=True, size=12)
+gains = chart(s, 0.6, 1.5, 8.2, 5.4, ["Clean", "Average of 12", "Dark L3", "Blur L3", "Noise L3", "JPEG L3"],
+              {m: [clean[m].mAP50, degraded_mean[m]] +
+                  [metrics[m].loc[f"{k}_L3"].mAP50 for k in ("brightness", "blur", "noise", "jpeg")]
+               for m in ("M2", "M3")}, labels=True, size=12)
+gains.plots[0].gap_width = 60  # wider bars keep neighbouring value labels apart
 text(s, 9.3, 1.8, 3.5, 4.8, [
     f"Degraded average rises from {degraded_mean['M2']:.3f} (M2) to {degraded_mean['M3']:.3f} (M3).",
     f"Extra training without corruption: {degraded_mean['M1']:.3f} to {early_mean:.3f}.",
@@ -231,8 +232,8 @@ s.shapes.add_picture("results/error_analysis/M3/examples_errors.png", Inches(6.4
 s = new_slide("Live demo: phone to model",
               "Show the phone app: take a photo or upload a test image saved on the phone. The laptop runs "
               "the model. Keep a few test images ready as a backup. Say that accuracy on camera photos "
-              "has not been measured. The screenshots show the app layout; they were taken with an "
-              "earlier model.")
+              "has not been measured. The screenshots show the web build of the app with M3 on one "
+              "test image.")
 text(s, 0.6, 1.8, 6.2, 4.5, [
     "Take a photo or upload an image on the phone.",
     "A FastAPI server on the laptop runs M3 and returns boxes, classes and confidence.",

@@ -34,7 +34,7 @@ NEU-DET contains 1,800 grayscale images of hot-rolled steel strip at 200 x 200 p
 
 ### 2.2 Licence and approval
 
-We found no explicit licence text for this dataset. The IEEE DataPort listing (DOI 10.21227/j84r-f770) states none and requires a login to download. We use the data only for this coursework and do not redistribute it as a whole; a few images appear in the figures and in the demo app. **Instructor approval: [team to confirm].**
+We found no licence or terms of use for this dataset. The official database page [6] states none and asks users to cite the authors' work. The IEEE DataPort listing (DOI 10.21227/j84r-f770) also states none and requires a login to download. We use the data only for this coursework and do not redistribute it as a whole; a few images appear in the figures, in the demo apps and in our public code repository. **Instructor approval: [team to confirm].**
 
 ### 2.3 Preparation and split
 
@@ -242,7 +242,7 @@ Possible next steps, none of which we have tested, are higher input resolution f
 - **Gradio web app** (`demo/app.py`): upload an image and see boxes, class names, confidence scores and a defect count.
 - **Phone app** (`mobile/`, React Native with Expo): take a photo or upload one; a FastAPI server (`api/server.py`) on a laptop runs M3 and returns the boxes.
 
-The phone app has been run on a real phone. Its accuracy on camera photos has not been measured. The model saw only close-up grayscale NEU-DET images, so results on other surfaces, or on photos of a screen, should not be trusted.
+The phone app has been run on a real phone. With M3 loaded, the server found the correct class in one test image of each of the six classes. This is a functional check, not a measure of accuracy, which we have not measured on camera photos. The model saw only close-up grayscale NEU-DET images, so results on other surfaces, or on photos of a screen, should not be trusted.
 
 ## 7. Limitations
 
@@ -270,6 +270,7 @@ The phone app has been run on a real phone. Its accuracy on camera photos has no
 | 29 Nov 2026 | Claude Code | Robustness runs, plots, first error analysis and report draft, API server and phone app |
 | 29 Nov 2026 | Claude Code | Audit that found the mismatched evaluation split and errors in the first report; corrected scripts, reran evaluation, rewrote this report and prepared slides |
 | 29 Nov 2026 | Claude Code | Corruption augmentation code and retraining notebook; checks and evaluation of the retrained M3; update of this report and the slides |
+| 29 Nov 2026 | Claude Code | Setup check on a fresh copy of the code, reference and licence check, fixes to the requirements and demo, new app screenshots |
 
 The audit matters here: earlier AI-generated scripts and text contained errors that changed the reported results. **Team review of code and text: [team to confirm what each member checked].**
 
@@ -286,10 +287,11 @@ The audit matters here: earlier AI-generated scripts and text contained errors t
 ## References
 
 1. K. Song and Y. Yan, "A noise robust method based on completed local binary patterns for hot-rolled steel strip surface defects," *Applied Surface Science*, vol. 285, pp. 858-864, 2013.
-2. Y. He, K. Song, Q. Meng and Y. Yan, "An end-to-end steel surface defect detection approach via fusing multiple hierarchical features," *IEEE Transactions on Instrumentation and Measurement*, 2020.
+2. Y. He, K. Song, Q. Meng and Y. Yan, "An end-to-end steel surface defect detection approach via fusing multiple hierarchical features," *IEEE Transactions on Instrumentation and Measurement*, vol. 69, no. 4, pp. 1493-1504, 2020.
 3. G. Jocher and J. Qiu, Ultralytics YOLO11, 2024. https://github.com/ultralytics/ultralytics
 4. R. Khanam and M. Hussain, "YOLOv11: An overview of the key architectural enhancements," arXiv:2410.17725, 2024.
-5. A. Buslaev et al., "Albumentations: Fast and flexible image augmentations," *Information*, vol. 11, no. 2, 2020.
+5. A. Buslaev et al., "Albumentations: Fast and flexible image augmentations," *Information*, vol. 11, no. 2, art. 125, 2020.
+6. K. Song, NEU surface defect database, Northeastern University. http://faculty.neu.edu.cn/songkc/en/zdylm/263265/list/index.htm (accessed 29 November 2026).
 
 ## Appendix: reproducing the results
 

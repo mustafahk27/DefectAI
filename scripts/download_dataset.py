@@ -3,18 +3,18 @@ download_dataset.py
 Downloads NEU-DET from Kaggle using the Kaggle API.
 
 SETUP (one-time):
-  1. pip install kaggle
-  2. Go to https://www.kaggle.com/settings → Account → Create New Token
-     This downloads kaggle.json — place it at ~/.kaggle/kaggle.json
-     (macOS/Linux) or %USERPROFILE%\.kaggle\kaggle.json (Windows)
-  3. chmod 600 ~/.kaggle/kaggle.json   (macOS/Linux only)
+  1. uv pip install -r requirements.txt
+  2. Create an API token at https://www.kaggle.com/settings
+  3. Give it to the script in one of these ways:
+       export KAGGLE_API_TOKEN=<your token>
+       or save the token in ~/.kaggle/access_token
+     An older kaggle.json holding "username" and "key" in ~/.kaggle also works.
+  Never put the token in a project file.
 
 Then run:
   python scripts/download_dataset.py
 """
 
-import os
-import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -24,37 +24,16 @@ DATASET_SLUG = "kaustubhdikshit/neu-surface-defect-database"
 DST_DIR      = Path("data/raw/NEU-DET")
 
 
-def check_kaggle():
-    try:
-        import kaggle  # noqa
-        return True
-    except ImportError:
-        return False
-
-
-def install_kaggle():
-    print("[INFO] Installing kaggle ...")
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "kaggle", "-q"])
-
-
-def check_credentials():
-    cred = Path.home() / ".kaggle" / "kaggle.json"
-    if not cred.exists():
-        print("\n[ERROR] kaggle.json not found.")
-        print("  1. Go to https://www.kaggle.com/settings → Account → Create New Token")
-        print("  2. Move the downloaded kaggle.json to ~/.kaggle/kaggle.json")
-        print("  3. Run: chmod 600 ~/.kaggle/kaggle.json")
-        print("  4. Re-run this script.\n")
-        sys.exit(1)
-
-
 def download():
-    DST_DIR.mkdir(parents=True, exist_ok=True)
-    zip_path = DST_DIR / "neu-surface-defect-database.zip"
-
-    print(f"[INFO] Downloading {DATASET_SLUG} ...")
-    import kaggle
+    # The kaggle package prints setup help and exits if it finds no credentials.
+    try:
+        import kaggle
+    except ImportError as error:
+        sys.exit(f"[ERROR] {error}. Run: uv pip install -r requirements.txt")
     kaggle.api.authenticate()
+
+    DST_DIR.mkdir(parents=True, exist_ok=True)
+    print(f"[INFO] Downloading {DATASET_SLUG} ...")
     kaggle.api.dataset_download_files(DATASET_SLUG, path=str(DST_DIR), unzip=False, quiet=False)
 
     # Find the downloaded zip
@@ -79,7 +58,4 @@ def download():
 
 
 if __name__ == "__main__":
-    if not check_kaggle():
-        install_kaggle()
-    check_credentials()
     download()

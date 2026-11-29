@@ -112,9 +112,9 @@ def build_interface(model: YOLO) -> gr.Blocks:
                 out_image   = gr.Image(type="numpy", label="Detected Defects")
                 out_summary = gr.Markdown(label="Summary")
 
+        # One test-split image per class, tracked in git so a fresh clone has examples too.
         gr.Examples(
-            examples=[[str(p)] for p in sorted(Path("data/processed/images/test").glob("*.jpg"))[:6]]
-                     if Path("data/processed/images/test").exists() else [],
+            examples=[[str(p)] for p in sorted(Path("mobile/assets/samples").glob("*.jpg"))],
             inputs=inp_image,
         )
 

@@ -7,18 +7,28 @@ with a robustness evaluation across four image degradation types at three severi
 
 ---
 
-## Quick start (inference only)
+## Quick start (run the demo)
+
+Needs Python 3.11 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone <repo>
+git clone https://github.com/mustafahk27/DefectAI.git
 cd DefectAI
-pip install -r requirements.txt
+uv venv .venv --python 3.11
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+uv pip install -r requirements.txt
+```
+
+Without uv, run `pip install -r requirements.txt` inside a Python 3.11 virtual environment.
+
+The trained weights are not in git. Get `DefectAI_weights.zip` from the team's Google Drive share and unzip it inside the project folder, so the files land in `models/`:
+
+```bash
+unzip ~/Downloads/DefectAI_weights.zip
 python demo/app.py
 ```
 
-Opens at **http://localhost:7860** — upload any steel surface image and hit "Detect Defects".
-
-Weights are not tracked in git (too large). Download from Google Drive or re-train using the Colab notebook (see below).
+Opens at **http://localhost:7860**. Click one of the sample images or upload your own, then "Detect Defects". Without the weights the demo falls back to a COCO model that cannot detect steel defects, so check that the first line printed names `models/M3/weights/best.pt`.
 
 ---
 
@@ -67,32 +77,12 @@ DefectAI/
 
 ---
 
-## Setup
-
-### Option A – Python venv (recommended for local work)
-
-```bash
-# Requires Python 3.11. If you use Homebrew Python (externally managed), use uv:
-pip install uv
-uv venv .venv --python 3.11
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-uv pip install -r requirements.txt
-```
-
-### Option B – Standard pip
-
-```bash
-pip install -r requirements.txt
-```
-
----
-
 ## Full pipeline (from scratch)
 
 ### 1. Download and prepare the dataset
 
 ```bash
-python scripts/download_dataset.py    # needs Kaggle credentials
+python scripts/download_dataset.py    # needs a Kaggle token: KAGGLE_API_TOKEN or ~/.kaggle/access_token
 python scripts/prepare_dataset.py     # 1260 / 270 / 270 images, stratified, seed 42
 ```
 
@@ -180,11 +170,14 @@ M3 was trained on the same four corruption families it is tested on, and there i
 | 2026-11-29 | Claude Code | Evaluation runs, plots, first report draft, API server, phone app |
 | 2026-11-29 | Claude Code | Audit and fix of a mismatched evaluation split, error analysis, report, slides |
 | 2026-11-29 | Claude Code | Corruption augmentation, checks and evaluation of the retrained M3 |
+| 2026-11-29 | Claude Code | Fresh-clone setup check, reference and licence check, requirements and demo fixes, new app screenshots |
 
 ---
 
 ## References
 
-- Song, K. and Yan, Y. NEU surface defect database, Northeastern University. IEEE DataPort DOI: 10.21227/j84r-f770
+- Song, K. and Yan, Y. A noise robust method based on completed local binary patterns for hot-rolled steel strip surface defects. Applied Surface Science 285 (2013), 858-864.
+- He, Y., Song, K., Meng, Q. and Yan, Y. An end-to-end steel surface defect detection approach via fusing multiple hierarchical features. IEEE Transactions on Instrumentation and Measurement 69(4) (2020), 1493-1504.
+- NEU surface defect database, Northeastern University: http://faculty.neu.edu.cn/songkc/en/zdylm/263265/list/index.htm (no licence stated). IEEE DataPort DOI: 10.21227/j84r-f770
 - Khanam, R. and Hussain, M. YOLOv11: An Overview of the Key Architectural Enhancements. arXiv:2410.17725 (2024).
 - Ultralytics YOLO11: https://docs.ultralytics.com

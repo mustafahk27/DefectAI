@@ -3,19 +3,20 @@
 *.env
 kaggle.json
 
-# Dataset (large binary files — share via Drive or Kaggle)
-data/raw/
-data/processed/images/
-data/processed/labels/
-data/degraded/
-data/own_images/images/
-data/own_images/labels/
-
-# Keep dataset config
-!data/processed/dataset.yaml
+# Dataset and local backups (rebuild with scripts/prepare_dataset.py)
+data/
+# Pretrained and trained weights, Colab upload file
+*.pt
+colab_m3_bundle.zip
+results/metrics/_tmp/
+*.cache
 
 # Model weights (large — share via Drive or release)
 models/
+
+# Mobile app
+mobile/node_modules/
+mobile/.expo/
 
 # Python
 .venv/

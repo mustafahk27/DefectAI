@@ -19,7 +19,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-MODELS  = ["M1", "M2", "M3"]
+MODELS  = ["M1", "M2", "M3", "M3_early"]
+COLORS  = {"B0": "#9E9E9E", "M1": "#2196F3", "M2": "#FF9800", "M3": "#2E7D32", "M3_early": "#A5B4A6"}
+NAMES   = {"M3_early": "M3-early"}
 DEGS    = ["brightness", "blur", "noise", "jpeg"]
 LEVELS  = [1, 2, 3]
 CLASSES = ["crazing", "inclusion", "patches", "pitted_surface", "rolled-in_scale", "scratches"]
@@ -39,37 +41,26 @@ def load_all():
 
 # ── 1. Robustness curves (mAP50 vs level, one plot per degradation) ──────────
 def plot_robustness(frames):
-    colors = {"M1": "#2196F3", "M2": "#FF9800", "M3": "#4CAF50"}
     for deg in DEGS:
         fig, ax = plt.subplots(figsize=(7, 4.5))
         for mid in MODELS:
             if mid not in frames:
                 continue
             df = frames[mid]
-            vals, xs = [], []
-            for lvl in LEVELS:
-                key = f"{deg}_L{lvl}"
-                if key in df.index:
-                    vals.append(df.loc[key, "mAP50"])
-                    xs.append(lvl)
-            if not vals:
-                continue
-            # Clean baseline dashed
-            if "test" in df.index:
-                clean = df.loc["test", "mAP50"]
-                ax.axhline(clean, color=colors[mid], linestyle="--", alpha=0.4,
-                           label=f"{mid} clean ({clean:.3f})")
-            ax.plot(xs, vals, marker="o", color=colors[mid],
-                    linewidth=2, markersize=6, label=f"{mid}")
+            splits = ["test"] + [f"{deg}_L{lvl}" for lvl in LEVELS]
+            vals = [df.loc[s, "mAP50"] if s in df.index else np.nan for s in splits]
+            ax.plot(range(len(splits)), vals, marker="o", color=COLORS[mid],
+                    linestyle="--" if mid == "M3_early" else "-",
+                    linewidth=2, markersize=6, label=NAMES.get(mid, mid))
 
         ax.set_xlabel("Severity level", fontsize=11)
         ax.set_ylabel("mAP@0.5", fontsize=11)
         ax.set_title(f"Robustness under {deg}", fontsize=13, fontweight="bold")
-        ax.set_xticks(LEVELS)
-        ax.set_xticklabels(["L1 (mild)", "L2 (medium)", "L3 (severe)"])
+        ax.set_xticks(range(len(LEVELS) + 1))
+        ax.set_xticklabels(["Clean", "L1 (mild)", "L2 (medium)", "L3 (severe)"])
         ax.set_ylim(0, 1.0)
         ax.grid(True, alpha=0.3)
-        ax.legend(fontsize=8, ncol=2)
+        ax.legend(fontsize=9)
         plt.tight_layout()
         path = OUT_DIR / f"robustness_{deg}.png"
         fig.savefig(path, dpi=150)
@@ -82,9 +73,8 @@ def plot_per_class(frames):
     fig, ax = plt.subplots(figsize=(11, 5))
     n_models  = len([m for m in ["B0"] + MODELS if m in frames])
     n_classes = len(CLASSES)
-    bar_w     = 0.18
+    bar_w     = 0.16
     x         = np.arange(n_classes)
-    colors    = {"B0": "#9E9E9E", "M1": "#2196F3", "M2": "#FF9800", "M3": "#4CAF50"}
 
     for i, mid in enumerate([m for m in ["B0"] + MODELS if m in frames]):
         df = frames[mid]
@@ -95,7 +85,7 @@ def plot_per_class(frames):
             col = f"mAP50_{cls}"
             vals.append(float(df.loc["test", col]) if col in df.columns else 0.0)
         offset = (i - n_models / 2 + 0.5) * bar_w
-        bars = ax.bar(x + offset, vals, bar_w, label=mid, color=colors.get(mid, "#607D8B"), alpha=0.85)
+        bars = ax.bar(x + offset, vals, bar_w, label=NAMES.get(mid, mid), color=COLORS[mid], alpha=0.85)
 
     ax.set_xticks(x)
     ax.set_xticklabels([c.replace("_", "\n") for c in CLASSES], fontsize=9)
@@ -142,14 +132,13 @@ def plot_summary_bars(frames):
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.5))
     models_avail = [m for m in ["B0"] + MODELS if m in frames
                     and "test" in frames[m].index]
-    colors = ["#9E9E9E", "#2196F3", "#FF9800", "#4CAF50"]
 
     for ax, metric, label in zip(axes,
                                   ["mAP50",   "mAP50_95"],
                                   ["mAP@0.5", "mAP@0.5:0.95"]):
         vals = [frames[m].loc["test", metric] for m in models_avail]
-        bars = ax.bar(models_avail, vals,
-                      color=[colors[["B0","M1","M2","M3"].index(m)] for m in models_avail],
+        bars = ax.bar([NAMES.get(m, m) for m in models_avail], vals,
+                      color=[COLORS[m] for m in models_avail],
                       alpha=0.85, edgecolor="white")
         for bar, v in zip(bars, vals):
             ax.text(bar.get_x() + bar.get_width() / 2, v + 0.01,

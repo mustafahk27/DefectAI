@@ -30,7 +30,7 @@ DefectAI/
 │   ├── raw/NEU-DET/              ← downloaded dataset
 │   ├── processed/                ← YOLO-format splits (generated)
 │   └── degraded/                 ← degraded test sets (generated)
-├── models/{M1,M2,M3}/weights/    ← not tracked (download from Drive)
+├── models/{M1,M2,M3,M3_early}/   ← weights, not tracked (download from Drive)
 ├── results/                      ← metrics CSVs, plots, confusion matrices, error analysis
 ├── scripts/
 │   ├── download_dataset.py       ← fetch NEU-DET from Kaggle
@@ -41,7 +41,8 @@ DefectAI/
 │   ├── confusion_and_curves.py   ← confusion matrices and PR curves
 │   ├── analyze_results.py        ← plots from the CSVs
 │   ├── error_analysis.py         ← tag false positives and false negatives
-│   └── build_report.py           ← report.md → PDF
+│   ├── build_report.py           ← report.md → PDF
+│   └── build_slides.py           ← results → slides
 ├── demo/app.py                   ← Gradio demo
 ├── api/server.py                 ← FastAPI server for the phone app
 ├── mobile/                       ← React Native (Expo) phone app
@@ -104,10 +105,10 @@ Run `notebooks/DefectAI_Training.ipynb` in Google Colab with a T4 runtime, or lo
 ```bash
 python scripts/train.py --model M1
 python scripts/train.py --model M2
-python scripts/train.py --model M3 --name M3_deg
+python scripts/train.py --model M3
 ```
 
-The evaluated M3 weights were trained with an earlier configuration (from M1, without blur, noise or JPEG augmentation). `train.py` now holds the corrected one. To retrain only M3, upload `colab_m3_bundle.zip` to `notebooks/DefectAI_M3_Retrain.ipynb`. The bundle is a local file, not tracked in git.
+M3 starts from the better of M1 and M2 on validation and adds darkening, blur, noise and JPEG augmentation. `M3_early` is an older run without that augmentation, kept for comparison. To retrain only M3, upload `colab_m3_bundle.zip` to `notebooks/DefectAI_M3_Retrain.ipynb`. The bundle is a local file, not tracked in git.
 
 ### 3. Evaluate and report
 
@@ -118,6 +119,7 @@ python scripts/confusion_and_curves.py --model all
 python scripts/analyze_results.py
 python scripts/error_analysis.py --model M3
 python scripts/build_report.py        # needs Google Chrome
+python scripts/build_slides.py
 ```
 
 ---
@@ -154,18 +156,19 @@ npx expo start
 | B0 | YOLO11n, COCO only | 0.004 | 0.002 | not applicable |
 | M1 | YOLO11n fine-tuned | 0.766 | **0.437** | 0.392 |
 | M2 | YOLO11s fine-tuned | 0.755 | 0.430 | 0.359 |
-| M3 | YOLO11n, from M1, stronger augmentation | **0.778** | 0.410 | **0.426** |
+| M3 | M2 plus corruption augmentation | 0.736 | 0.426 | **0.618** |
+| M3-early | M1 trained further, no corruption augmentation | **0.778** | 0.410 | 0.426 |
 
 ### Loss in mAP@0.5 at the strongest level (L3)
 
-| Degradation | M1 | M2 | M3 |
-|-------------|----|----|----|
-| brightness | 85.9% | 87.9% | **83.7%** |
-| blur | 67.7% | 73.0% | **64.8%** |
-| noise | 90.9% | **88.2%** | 95.3% |
-| jpeg | 79.2% | 91.1% | **54.2%** |
+| Degradation | M1 | M2 | M3 | M3-early |
+|-------------|----|----|----|----------|
+| brightness | 85.9% | 87.9% | **61.9%** | 83.7% |
+| blur | 67.7% | 73.0% | **25.7%** | 64.8% |
+| noise | 90.9% | 88.2% | **38.1%** | 95.3% |
+| jpeg | 79.2% | 91.1% | **11.2%** | 54.2% |
 
-The clean-data gaps between models are small (270 images, one run each). M3's advantage cannot be attributed to a single change; see the report.
+M3 was trained on the same four corruption families it is tested on, and there is one run per model; see the report.
 
 ---
 
@@ -176,6 +179,7 @@ The clean-data gaps between models are small (270 images, one run each). M3's ad
 | 2026-11-28 | Claude Code | Project scaffold, scripts, Colab notebook |
 | 2026-11-29 | Claude Code | Evaluation runs, plots, first report draft, API server, phone app |
 | 2026-11-29 | Claude Code | Audit and fix of a mismatched evaluation split, error analysis, report, slides |
+| 2026-11-29 | Claude Code | Corruption augmentation, checks and evaluation of the retrained M3 |
 
 ---
 

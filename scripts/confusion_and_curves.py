@@ -23,6 +23,7 @@ WEIGHTS_MAP = {
     "M1": "models/M1/weights/best.pt",
     "M2": "models/M2/weights/best.pt",
     "M3": "models/M3/weights/best.pt",
+    "M3_early": "models/M3_early/weights/best.pt",
 }
 
 
@@ -60,10 +61,10 @@ def run(model_id: str):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", default="M1", choices=["B0","M1","M2","M3","all"])
+    parser.add_argument("--model", default="M1", choices=["B0","M1","M2","M3","M3_early","all"])
     args = parser.parse_args()
 
-    ids = ["B0","M1","M2","M3"] if args.model == "all" else [args.model]
+    ids = ["B0","M1","M2","M3","M3_early"] if args.model == "all" else [args.model]
     for mid in ids:
         run(mid)
 

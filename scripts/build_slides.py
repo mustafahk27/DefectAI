@@ -139,8 +139,8 @@ for i, name in enumerate(CLASSES):
 
 # 3. Data and models
 s = new_slide("Data and models", "NEU-DET: 1,800 grayscale images, 200 pixels square. Stratified "
-              "70/15/15 split, seed 42. Be open that M3 started from M1 and that its augmentation did "
-              "not include blur, noise or JPEG.")
+              "70/15/15 split, seed 42. M3 started from M2, the better model on validation, and trained "
+              "on random darkening, blur, noise and JPEG. It also had more training than M1 or M2.")
 for i, (value, caption) in enumerate([("1,260", "training images"), ("270", "validation images"),
                                       ("270", "held-out test images"), ("12", "degraded test copies")]):
     text(s, 0.6 + i * 3.1, 1.6, 2.8, 0.9, value, 52, SERIES["M3"], True)
@@ -149,7 +149,7 @@ rows = [("Model", "What it is", "Epochs"),
         ("B0", "YOLO11n with COCO weights only, no defect classes", "none"),
         ("M1", "YOLO11n fine-tuned on NEU-DET", "100"),
         ("M2", "YOLO11s (larger) fine-tuned on NEU-DET", "100"),
-        ("M3", "M1 trained further with stronger colour, geometry and mixing augmentation", "94 more")]
+        ("M3", "M2 trained further with darkening, blur, noise and JPEG augmentation", "99 more")]
 table = s.shapes.add_table(len(rows), 3, Inches(0.6), Inches(3.5), Inches(12.1), Inches(2.8)).table
 for c, width in enumerate((1.3, 9.0, 1.8)):
     table.columns[c].width = Inches(width)
@@ -165,13 +165,13 @@ for r, row in enumerate(rows):
 
 # 4. Clean results
 s = new_slide("On clean images the three models are close",
-              "B0 scores near zero because its classes are COCO's, by construction. With 270 images and "
-              "one run each, we do not claim a winner from one or two points. Validation actually "
-              "favoured M2.")
+              "B0 scores near zero because its classes are COCO's, by construction. M3 gives up about two "
+              "points against M2 on clean images. With 270 images and one run each, we do not claim a "
+              "winner from gaps this small.")
 chart(s, 0.6, 1.5, 8.4, 5.4, ["mAP@0.5", "mAP@0.5:0.95"],
       {m: [clean[m].mAP50, clean[m].mAP50_95] for m in MODELS}, labels=True)
 text(s, 9.5, 1.9, 3.3, 4.5, [
-    f"M3 leads at IoU 0.5 ({clean['M3'].mAP50:.3f}) and trails on the stricter measure ({clean['M3'].mAP50_95:.3f}).",
+    f"M3 is slightly lower on clean images ({clean['M3'].mAP50:.3f} against {clean['M2'].mAP50:.3f} for M2).",
     "The larger YOLO11s showed no clear advantage.",
     "Gaps this small are within what one run on 270 images can resolve.",
 ], 18, gap=18)
@@ -179,14 +179,14 @@ text(s, 9.5, 1.9, 3.3, 4.5, [
 # 5. Per class
 s = new_slide("Crazing and rolled-in scale are hardest",
               "Both are diffuse textures with no sharp outline, so a bounding box is a poor description. "
-              "M3's overall lead comes mostly from these two classes.")
+              "Compared with M2, M3 loses most on pitted surface and crazing.")
 chart(s, 0.6, 1.5, 12.1, 5.4, LABELS,
       {m: [clean[m][f"mAP50_{c}"] for c in CLASSES] for m in MODELS}, title="Test mAP@0.5 by class")
 
 # 6. Robustness curves
-s = new_slide("Every model breaks under strong corruption",
-              "L1 to L3 is mild to severe. L3 is deliberately harsh. Noise and darkness are worst: every "
-              "model falls below 0.13.")
+s = new_slide("M1 and M2 break under corruption; M3 holds up far better",
+              "L1 to L3 is mild to severe. L3 is deliberately harsh. Without corruption training, noise "
+              "and darkness are worst: M1 and M2 fall below 0.11. Darkness is still M3's weakest case.")
 for i, (kind, name) in enumerate([("brightness", "Darkening"), ("blur", "Blur"),
                                   ("noise", "Noise"), ("jpeg", "JPEG compression")]):
     chart(s, 0.5 + (i % 2) * 6.2, 1.35 + (i // 2) * 3.0, 6.0, 2.95, ["Clean", "L1", "L2", "L3"],
@@ -194,28 +194,33 @@ for i, (kind, name) in enumerate([("brightness", "Darkening"), ("blur", "Blur"),
           XL_CHART_TYPE.LINE_MARKERS, title=name, legend=i >= 2, size=11)
 
 # 7. What M3 gained
-s = new_slide("M3 holds up better, but we cannot say why",
-              "Largest gap is severe JPEG. Stress that M3 never saw JPEG, blur or noise in training and "
-              "also had about twice the training time, so this does not answer the augmentation question. "
-              "The corrected experiment is implemented and ready to run.")
-chart(s, 0.6, 1.5, 7.6, 5.4, ["Average of 12 degraded sets", "Severe JPEG (L3)"],
-      {m: [degraded_mean[m], metrics[m].loc["jpeg_L3"].mAP50] for m in MODELS}, labels=True)
-text(s, 8.8, 1.8, 4.0, 4.8, [
-    "M3 beats M1 on 9 of the 12 degraded sets.",
-    "M1 is better under mild darkening, mild blur and the strongest noise.",
-    "M3 differs from M1 in several settings and has more training, and none of its augmentation adds blur, noise or JPEG.",
-    "Open question: does matching augmentation recover the loss?",
+early = pd.read_csv("results/metrics/M3_early_metrics.csv").set_index("split")
+early_mean = early.drop("test").mAP50.mean()
+s = new_slide("Training on corruptions recovers much of the loss",
+              "M3 beats every other model on all 12 degraded sets. Control evidence: an earlier run with "
+              "extra training but no corruption gained far less. It is not a strict control, and the test "
+              "corruptions are the same four families used in training.")
+chart(s, 0.6, 1.5, 8.2, 5.4, ["Clean", "Average of 12", "Dark L3", "Blur L3", "Noise L3", "JPEG L3"],
+      {m: [clean[m].mAP50, degraded_mean[m]] +
+          [metrics[m].loc[f"{k}_L3"].mAP50 for k in ("brightness", "blur", "noise", "jpeg")]
+       for m in ("M2", "M3")}, labels=True, size=12)
+text(s, 9.3, 1.8, 3.5, 4.8, [
+    f"Degraded average rises from {degraded_mean['M2']:.3f} (M2) to {degraded_mean['M3']:.3f} (M3).",
+    f"Extra training without corruption: {degraded_mean['M1']:.3f} to {early_mean:.3f}.",
+    "Strong darkening is still hard.",
+    "Shown only for simulated faults of the kinds used in training.",
 ], 18, gap=16)
 
 # 8. Errors
 tags = Counter(e["tag"] for e in errors)
 found = 634 - sum(n for t, n in tags.items() if t.startswith("fn_"))
-s = new_slide("Most errors are box extent, not wrong labels",
+s = new_slide("Box extent is the main error, not wrong labels",
               f"M3 at confidence 0.25 finds {found} of 634 annotated defects. A 'poor box' overlaps a "
-              "defect but with IoU below 0.5. Only one well-placed box had the wrong class.")
+              "defect but with IoU below 0.5. No well-placed box had the wrong class.")
 groups = {"Poor box": ("fp_poor_box", "fn_poor_box"), "Background alarm": ("fp_background",),
           "Missed": ("fn_missed", "fn_low_contrast"), "Missed, small": ("fn_small",),
           "Duplicate": ("fp_duplicate",), "Wrong class": ("fp_wrong_class", "fn_wrong_class")}
+groups = {name: names for name, names in groups.items() if sum(tags[t] for t in names)}
 counts = [sum(tags[t] for t in names) for names in groups.values()]
 chart(s, 0.5, 1.4, 5.6, 5.5, list(groups), {"Errors": counts}, XL_CHART_TYPE.COLUMN_CLUSTERED,
       labels=True, top=max(counts) * 1.15, legend=False, size=12,
@@ -226,7 +231,8 @@ s.shapes.add_picture("results/error_analysis/M3/examples_errors.png", Inches(6.4
 s = new_slide("Live demo: phone to model",
               "Show the phone app: take a photo or upload a test image saved on the phone. The laptop runs "
               "the model. Keep a few test images ready as a backup. Say that accuracy on camera photos "
-              "has not been measured.")
+              "has not been measured. The screenshots show the app layout; they were taken with an "
+              "earlier model.")
 text(s, 0.6, 1.8, 6.2, 4.5, [
     "Take a photo or upload an image on the phone.",
     "A FastAPI server on the laptop runs M3 and returns boxes, classes and confidence.",
@@ -242,13 +248,13 @@ s = new_slide("What we learned, and what is still open",
               "different split from training; all numbers shown are from the corrected evaluation.",
               dark=True)
 for i, (head, lines) in enumerate([
-    ("Shown", ["About 0.76 to 0.78 mAP@0.5 on unseen benchmark images.",
-               "Strong corruption removes most of that accuracy.",
-               "Box extent on diffuse defects is the main error."]),
+    ("Shown", ["About 0.74 to 0.77 mAP@0.5 on unseen benchmark images.",
+               "Strong corruption removes most of it from M1 and M2.",
+               "Training on those corruptions recovers much of the loss."]),
     ("Not shown", ["Performance on our own or other real-world photos.",
-                   "That matching augmentation recovers the loss.",
+                   "Robustness to other or combined faults.",
                    "Variation between training runs."]),
-    ("Next", ["Train M3 with blur, noise, darkness and JPEG.",
+    ("Next", ["Control run: more training without corruption.",
               "Collect and label our own images.",
               "Clearer annotation rules for crazing and scale."]),
 ]):

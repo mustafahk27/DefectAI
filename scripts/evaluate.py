@@ -32,6 +32,7 @@ WEIGHTS_MAP = {
     "M1": "models/M1/weights/best.pt",
     "M2": "models/M2/weights/best.pt",
     "M3": "models/M3/weights/best.pt",
+    "M3_early": "models/M3_early/weights/best.pt",
 }
 
 
@@ -182,7 +183,7 @@ def build_all_splits():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model",   default="M1", choices=["B0","M1","M2","M3","all"])
+    parser.add_argument("--model",   default="M1", choices=["B0","M1","M2","M3","M3_early","all"])
     parser.add_argument("--weights", default=None,  help="Override weights path")
     parser.add_argument("--split",   default=None,  help="Evaluate a single split only")
     parser.add_argument("--robustness-plot", action="store_true")
@@ -193,7 +194,7 @@ def main():
 
     splits = [args.split] if args.split else build_all_splits()
 
-    models_to_eval = ["B0","M1","M2","M3"] if args.model == "all" else [args.model]
+    models_to_eval = ["B0","M1","M2","M3","M3_early"] if args.model == "all" else [args.model]
     for mid in models_to_eval:
         print(f"\n{'='*60}\n[{mid}] Evaluation\n{'='*60}")
         evaluate_model(mid, args.weights if mid == args.model else None, out_dir, splits)

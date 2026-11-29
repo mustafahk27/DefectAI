@@ -37,7 +37,7 @@ from ultralytics import YOLO
 
 CLASS_NAMES = ["crazing", "inclusion", "patches", "pitted_surface", "rolled-in_scale", "scratches"]
 
-WEIGHTS_MAP = {m: f"models/{m}/weights/best.pt" for m in ("M1", "M2", "M3")}
+WEIGHTS_MAP = {m: f"models/{m}/weights/best.pt" for m in ("M1", "M2", "M3", "M3_early")}
 
 MATCH_IOU      = 0.5
 NEAR_IOU       = 0.1

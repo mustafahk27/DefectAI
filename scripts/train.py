@@ -6,11 +6,10 @@ Usage:
     python scripts/train.py --model M1
     python scripts/train.py --model M2
     python scripts/train.py --model M3                # needs M1 and M2 weights
-    python scripts/train.py --model M3 --name M3_deg  # keep an earlier M3
+    python scripts/train.py --model M3 --name M3_run2  # keep the existing M3
 
-Note on the submitted weights: the evaluated M3 was trained before the corruption
-augmentation below existed (it used only Ultralytics' colour and geometric
-settings, starting from M1). See report/report.md, section 3.
+M3_early in the results is an older run (from M1, colour and geometric settings
+only, no corruption). See report/report.md, section 3.
 """
 
 import argparse
